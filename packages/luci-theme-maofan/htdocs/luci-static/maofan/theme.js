@@ -48,9 +48,9 @@
 		}
 		var sysIsDark = getSysDark();
 		if (curMode === 'auto') {
-			modeWrap.title = (isDark ? '深色模式' : '浅色模式') + '（跟随系统）';
+			modeWrap.title = (isDark ? 'Dark mode' : 'Light mode') + ' (following system)';
 		} else {
-			modeWrap.title = (isDark ? '深色模式' : '浅色模式') + '（手动，点' + (sysIsDark ? '深色' : '浅色') + '恢复跟随系统）';
+			modeWrap.title = (isDark ? 'Dark mode' : 'Light mode') + ' (manual, click ' + (sysIsDark ? 'Dark' : 'Light') + ' to follow system)';
 		}
 	}
 
@@ -82,7 +82,7 @@
 			root.removeAttribute('data-sidebar');
 		if (collapseBtn) {
 			collapseBtn.setAttribute('aria-expanded', String(!collapsed));
-			collapseBtn.title = collapsed ? '展开侧边栏' : '折叠侧边栏';
+			collapseBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
 			collapseBtn.setAttribute('aria-label', collapseBtn.title);
 		}
 	}
@@ -179,36 +179,50 @@
 	function identify(a) {
 		var href = a.getAttribute('href') || '';
 		var label = a.textContent.trim();
-		if (label === '退出' || /logout/.test(href))
+		var lower = label.toLowerCase();
+		if (lower === 'logout' || lower === 'log out' || label === '\u9000\u51fa' || /logout/.test(href))
 			return 'logout';
 		if (/maofan|dashboard/.test(href))
 			return 'home';
 		return ['status', 'system', 'services', 'network', 'nas', 'vpn', 'store'].find(function(k) {
 			return href.indexOf('/' + k) !== -1;
 		}) || ({
-			状态: 'status',
-			系统: 'system',
-			服务: 'services',
-			网络: 'network',
-			NAS: 'nas',
-			VPN: 'vpn',
-			iStore: 'store'
-		}[label]) || 'generic';
+			status: 'status',
+			system: 'system',
+			services: 'services',
+			network: 'network',
+			'\u72b6\u6001': 'status',
+			'\u7cfb\u7edf': 'system',
+			'\u670d\u52a1': 'services',
+			'\u7f51\u7edc': 'network',
+			nas: 'nas',
+			vpn: 'vpn',
+			istore: 'store'
+		}[lower]) || 'generic';
 	}
 
 	function identifyLabel(a, label) {
 		return ({
-			总览: 'home',
-			主页: 'home',
-			状态: 'status',
-			系统: 'system',
-			服务: 'services',
-			网络: 'network',
-			NAS: 'nas',
-			VPN: 'vpn',
-			iStore: 'store',
-			退出: 'logout'
-		}[label]) || identify(a);
+			overview: 'home',
+			home: 'home',
+			dashboard: 'home',
+			status: 'status',
+			system: 'system',
+			services: 'services',
+			network: 'network',
+			'\u603b\u89c8': 'home',
+			'\u4e3b\u9875': 'home',
+			'\u72b6\u6001': 'status',
+			'\u7cfb\u7edf': 'system',
+			'\u670d\u52a1': 'services',
+			'\u7f51\u7edc': 'network',
+			nas: 'nas',
+			vpn: 'vpn',
+			istore: 'store',
+			logout: 'logout',
+			'log out': 'logout',
+			'\u9000\u51fa': 'logout'
+		}[label.toLowerCase()]) || identify(a);
 	}
 
 	function decorate() {

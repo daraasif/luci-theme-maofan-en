@@ -713,7 +713,7 @@ int main(int argc, char **argv) {
 	uint32_t ip1 = 0;
 	if (!resolve_host(host, forced_ip, wan_ip, wan_dev, dns_list, dns_cnt, timeout_ms, &ip1)) {
 		print_result(0, host, port, NULL, NULL, 0, "unknown", "dns_failed",
-		             "STUN 服务器无可用 IPv4 解析", "STUN 服务器无可用 IPv4 解析");
+		             "No IPv4 address resolved for STUN server", "No IPv4 address resolved for STUN server");
 		return 1;
 	}
 	char ip1_str[INET_ADDRSTRLEN];
@@ -724,7 +724,7 @@ int main(int argc, char **argv) {
 	int fd_a = create_bound_udp(wan_ip, wan_dev, &local_port_a);
 	if (fd_a < 0) {
 		print_result(0, host, port, ip1_str, NULL, 0, "unknown", "bind_failed",
-		             "无法绑定 WAN 出口 UDP 套接字", "无法绑定 WAN 出口 UDP 套接字");
+		             "Failed to bind WAN egress UDP socket", "Failed to bind WAN egress UDP socket");
 		return 1;
 	}
 
@@ -732,7 +732,7 @@ int main(int argc, char **argv) {
 	if (!stun_request(fd_a, ip1, port, 0, 0, ip1, port, timeout_ms, &r1)) {
 		close(fd_a);
 		print_result(0, host, port, ip1_str, NULL, 0, "unknown", "timeout",
-		             "STUN 服务器无响应或返回不兼容", "STUN 服务器无响应或返回不兼容");
+		             "STUN server did not respond or returned an incompatible reply", "STUN server did not respond or returned an incompatible reply");
 		return 1;
 	}
 
@@ -745,15 +745,15 @@ int main(int argc, char **argv) {
 	    r1.mapped.ip == wan_in.s_addr && r1.mapped.port == local_port_a) {
 		close(fd_a);
 		print_result(1, host, port, ip1_str, pub_str, r1.mapped.port, "open", "ok",
-		             "本次 UDP 探测未观察到地址或端口转换", NULL);
+		             "No address or port translation observed in this UDP probe", NULL);
 		return 0;
 	}
 
 	if (!r1.other.valid || r1.other.ip == ip1 || r1.other.port == port) {
 		close(fd_a);
 		print_result(0, host, port, ip1_str, pub_str, r1.mapped.port, "unknown", "no_other",
-		             "已获取公网 IPv4；服务器未返回完整探测所需的替代地址",
-		             "服务器未返回 OTHER-ADDRESS/CHANGED-ADDRESS");
+		             "Public IPv4 obtained; server did not return the alternate address needed for full NAT detection",
+		             "Server did not return OTHER-ADDRESS/CHANGED-ADDRESS");
 		return 0;
 	}
 
@@ -765,14 +765,14 @@ int main(int argc, char **argv) {
 
 	if (!got_r2) {
 		print_result(0, host, port, ip1_str, pub_str, r1.mapped.port, "unknown", "other_timeout",
-		             "已获取公网 IPv4；服务器备用地址无响应，无法完成 NAT 细分",
-		             "STUN 备用地址无响应");
+		             "Public IPv4 obtained; alternate STUN address did not respond, so NAT subtype could not be determined",
+		             "STUN alternate address did not respond");
 		return 0;
 	}
 
 	if (r2.mapped.ip != r1.mapped.ip || r2.mapped.port != r1.mapped.port) {
 		print_result(1, host, port, ip1_str, pub_str, r1.mapped.port, "symmetric", "ok",
-		             "NAT4（对称形）：访问不同目标的 UDP 公网映射不同", NULL);
+		             "NAT4 (Symmetric): UDP public mapping differs across destinations", NULL);
 		return 0;
 	}
 
@@ -781,7 +781,7 @@ int main(int argc, char **argv) {
 	int fd_b = create_bound_udp(wan_ip, wan_dev, &local_port_b);
 	if (fd_b < 0) {
 		print_result(0, host, port, ip1_str, pub_str, r1.mapped.port, "unknown", "bind_failed",
-		             "无法创建过滤行为探测套接字", "无法创建过滤行为探测套接字");
+		             "Failed to create filtering probe socket", "Failed to create filtering probe socket");
 		return 1;
 	}
 
@@ -790,7 +790,7 @@ int main(int argc, char **argv) {
 	if (!stun_request(fd_b, ip1, port, 0, 0, ip1, port, timeout_ms, &rb)) {
 		close(fd_b);
 		print_result(0, host, port, ip1_str, pub_str, r1.mapped.port, "unknown", "timeout",
-		             "过滤探测握手失败", "过滤探测握手失败");
+		             "Filtering probe handshake failed", "Filtering probe handshake failed");
 		return 1;
 	}
 
@@ -809,7 +809,7 @@ int main(int argc, char **argv) {
 		pinhole_close();
 		close(fd_b);
 		print_result(1, host, port, ip1_str, pub_str, r1.mapped.port, "full-cone", "ok",
-		             "NAT1（全锥形）：映射一致，允许任意外部主机主动回连", NULL);
+		             "NAT1 (Full Cone): consistent mapping; any external host can send packets back", NULL);
 		return 0;
 	}
 
@@ -818,13 +818,13 @@ int main(int argc, char **argv) {
 		pinhole_close();
 		close(fd_b);
 		print_result(1, host, port, ip1_str, pub_str, r1.mapped.port, "restricted", "ok",
-		             "NAT2（受限锥形）：映射一致，同 IP 换端口可回连", NULL);
+		             "NAT2 (Restricted Cone): consistent mapping; same external IP can reply from any port", NULL);
 		return 0;
 	}
 
 	pinhole_close();
 	close(fd_b);
 	print_result(1, host, port, ip1_str, pub_str, r1.mapped.port, "port-restricted", "ok",
-	             "NAT3（端口受限锥形）：映射一致，仅原 IP 与原端口可回连", NULL);
+	             "NAT3 (Port Restricted Cone): consistent mapping; only the original IP and port can reply", NULL);
 	return 0;
 }

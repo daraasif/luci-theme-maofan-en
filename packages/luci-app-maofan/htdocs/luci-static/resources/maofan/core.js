@@ -32,19 +32,19 @@ function public4(ip) {
 function ipStatus(wan, nat, now) {
 	var name = wan && wan.role === 'lan' ? 'LAN' : 'WAN';
 	if (!wan || !wan.up || !wan.ip)
-		return { kind: 'muted', text: name + ' IPv4 未连接' };
+		return { kind: 'muted', text: name + ' IPv4 disconnected' };
 	if (!nat || !nat.public_ip)
-		return { kind: 'muted', text: '尚未检测公网 IPv4' };
+		return { kind: 'muted', text: 'Public IPv4 not tested yet' };
 	if (nat.wan_ip !== wan.ip || nat.device !== wan.device || now - nat.time > 86400)
-		return { kind: 'muted', text: '检测结果已过期，请重新检测' };
+		return { kind: 'muted', text: 'Test expired, please re-test' };
 	if (wan.ip === nat.public_ip && public4(wan.ip))
-		return { kind: 'ok', text: '拥有公网 IPv4' };
+		return { kind: 'ok', text: 'Public IPv4 available' };
 	if (wan.ip !== nat.public_ip && public4(nat.public_ip))
-		return { kind: 'warn', text: '上游可能还有一层 NAT' };
-	return { kind: 'muted', text: '公网 IPv4 结果无法确认' };
+		return { kind: 'warn', text: 'Additional NAT layer likely upstream' };
+	return { kind: 'muted', text: 'Public IPv4 undetermined' };
 }
 
-// A bypass router (旁路由) has no WAN link; the LAN interface carries the
+// A bypass router has no WAN link; the LAN interface carries the
 // uplink instead. Keep every WAN-labelled string in one place so the
 // dashboard can follow the effective uplink role.
 function uplink(wan) {
@@ -59,14 +59,14 @@ function uplink(wan) {
 		up: up,
 		name: name,
 		status: up
-			? (bypass ? '旁路由 · 已联网' : (role === 'lan' ? 'LAN 已连接' : '网络正常'))
-			: (role === 'lan' ? 'LAN 未连接' : 'WAN 未连接'),
-		rxNote: name + ' 实际接收速率',
-		txNote: name + ' 实际发送速率',
+			? (bypass ? 'Bypass · Online' : (role === 'lan' ? 'LAN Connected' : 'Online'))
+			: (role === 'lan' ? 'LAN Disconnected' : 'WAN Disconnected'),
+		rxNote: name + ' actual receive rate',
+		txNote: name + ' actual transmit rate',
 		ipLabel: name + ' IPv4',
-		proto: bypass ? '旁路由' : (role === 'lan' ? 'LAN 接入' : null),
-		natTitle: bypass ? '上游 NAT' : 'NAT 类型',
-		natNote: bypass ? '上游' : 'WAN 口'
+		proto: bypass ? 'Bypass Router' : (role === 'lan' ? 'LAN Uplink' : null),
+		natTitle: bypass ? 'Upstream NAT' : 'NAT Type',
+		natNote: bypass ? 'Upstream' : 'WAN'
 	};
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build architecture-independent opkg packages without an SDK. Native APKs: use SDK Makefiles."""
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import io
 import tarfile
 import hashlib
@@ -30,19 +30,21 @@ def archive(items):
 	with tarfile.open(fileobj=b, mode='w:gz', format=tarfile.USTAR_FORMAT) as t:
 		directories = set()
 		for name, _, _ in items:
-			parent = Path(name).parent
+			norm = name.replace('\\', '/')
+			parent = PurePosixPath(norm).parent
 			while str(parent) not in ('.', '/'):
 				directories.add(str(parent))
 				parent = parent.parent
-		for directory in sorted(directories, key=lambda p: (len(Path(p).parts), p)):
-			info = tarfile.TarInfo('./' + directory)
+		for directory in sorted(directories, key=lambda p: (len(PurePosixPath(p).parts), p)):
+			d = directory if directory.startswith('./') else './' + directory.lstrip('/')
+			info = tarfile.TarInfo(d)
 			info.type = tarfile.DIRTYPE
 			info.mode = 0o755
 			info.uid = info.gid = 0
 			info.mtime = BUILD_MTIME
 			t.addfile(info)
 		for name, data, mode in items:
-			info = tarfile.TarInfo(name)
+			info = tarfile.TarInfo(name.replace('\\', '/'))
 			info.size = len(data)
 			info.mode = mode
 			info.uid = info.gid = 0
@@ -74,9 +76,12 @@ for pkg, deps in DEPS.items():
 			rel = f.relative_to(base)
 			if any(part.startswith('.') for part in rel.parts):
 				continue
-			path = prefix + str(rel)
+			path = prefix + rel.as_posix()
 			mode = 0o755 if is_executable(path) else 0o644
-			files.append(('./' + path, f.read_bytes(), mode))
+			data = f.read_bytes()
+			if b'\x00' not in data:
+				data = data.replace(b'\r\n', b'\n')
+			files.append(('./' + path, data, mode))
 
 	control = (
 		f'Package: {pkg}\n'

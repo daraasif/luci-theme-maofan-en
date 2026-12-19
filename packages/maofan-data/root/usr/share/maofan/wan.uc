@@ -466,7 +466,7 @@ function resolve_wans(cfg_wan, dump_list, fw_zones, opts) {
 			selected_names = length(auto_names) ? auto_names : parsed.names;
 	}
 
-	// Bypass router (旁路由) auto-detection: when no WAN is up and LAN carries a default gateway
+	// Bypass router auto-detection: when no WAN is up and LAN carries a default gateway
 	let role = explicit_lan ? 'lan' : 'wan';
 	let lan_st = by_name['lan'] ?? null;
 	if (!explicit_lan && allow_bypass_fallback) {
@@ -574,6 +574,90 @@ function resolve_wans(cfg_wan, dump_list, fw_zones, opts) {
 	};
 }
 
+function read_resolv_dns() {
+	let raw = fs.readfile('/tmp/resolv.conf.d/resolv.conf.auto') ?? '';
+	let out = [];
+	let seen = {};
+	for (let line in split(raw, '\n')) {
+		let m = match(trim(line), /^nameserver\s+([^\s#]+)/);
+		if (!m) continue;
+		let ip = m[1];
+		if (ip == '127.0.0.1' || ip == '::1' || seen[ip]) continue;
+		seen[ip] = true;
+		push(out, ip);
+	}
+	return out;
+}
+
+function parse_kernel_ipv4(raw) {
+	let m = match(raw ?? '', /inet\s+(\d+\.\d+\.\d+\.\d+)/);
+	return m ? m[1] : null;
+}
+
+function parse_default_route(raw, gw_pat) {
+	for (let line in split(raw ?? '', '\n')) {
+		let l = trim(line);
+		if (index(l, 'default ') != 0) continue;
+		let dm = match(l, /dev\s+([A-Za-z0-9_.:-]+)/);
+		if (!dm) continue;
+		let dev = dm[1];
+		if (dev == 'lo' || match(dev, /^(br-|docker)/)) continue;
+		let gm = match(l, gw_pat);
+		return { dev: dev, gw: gm ? gm[1] : null };
+	}
+	return null;
+}
+
+function discover_kernel_uplink(base_res) {
+	let r4 = parse_default_route(run_cmd('ip -4 route show default 2>/dev/null'), /via\s+(\d+\.\d+\.\d+\.\d+)/);
+	let r6 = parse_default_route(run_cmd('ip -6 route show default 2>/dev/null'), /via\s+([0-9a-fA-F:]+)/);
+	let dev4 = r4 ? r4.dev : null;
+	let gw4 = r4 ? r4.gw : null;
+	let dev6 = r6 ? r6.dev : null;
+	let gw6 = r6 ? r6.gw : null;
+	let primary_dev = dev6 || dev4;
+	if (!primary_dev)
+		return null;
+	let ip4 = dev4 ? parse_kernel_ipv4(run_cmd('ip -4 addr show dev ' + dev4 + ' 2>/dev/null')) : null;
+	let v6_addr = dev6 ? parse_kernel_global_ipv6(run_cmd('ip -6 addr show dev ' + dev6 + ' scope global 2>/dev/null')) : null;
+	if (!v6_addr && dev6)
+		v6_addr = parse_kernel_global_ipv6(run_cmd('ip -6 addr show dev br-lan scope global 2>/dev/null'));
+	let proto = (dev4 && match(lc(dev4), /clat/)) ? '464xlat' : (dev6 && !dev4 ? 'dhcpv6' : 'static');
+	let entry = {
+		name: 'wan',
+		label: 'WAN',
+		role: 'wan',
+		bypass: false,
+		up: true,
+		uptime: null,
+		device: primary_dev,
+		phys_device: strip_vlan(primary_dev),
+		proto: proto,
+		metric: null,
+		ip: ip4,
+		gateway: gw4 || gw6,
+		dns: read_resolv_dns(),
+		ipv6: v6_addr,
+		ipv6_addr: v6_addr,
+		ipv6_prefix: null,
+		status: {},
+		status6: {}
+	};
+	return {
+		wans: [entry],
+		primary: entry,
+		role: 'wan',
+		bypass: false,
+		online_count: 1,
+		total_count: 1,
+		any_up: true,
+		signature: 'kernel:' + primary_dev,
+		up_devices: [primary_dev],
+		dump_list: base_res.dump_list,
+		by_name: base_res.by_name
+	};
+}
+
 function discover_wans(cfg, ubus_call_fn) {
 	let cfg_wan = cfg.get('maofan', 'main', 'wan') ?? 'auto';
 	let fw_zones = [];
@@ -584,6 +668,11 @@ function discover_wans(cfg, ubus_call_fn) {
 	let dump_list = type(dump.interface) == 'array' ? dump.interface : [];
 
 	let res = resolve_wans(cfg_wan, dump_list, fw_zones);
+	if (!res.any_up && parse_wan_config(cfg_wan).mode == 'auto') {
+		let kfb = discover_kernel_uplink(res);
+		if (kfb)
+			return kfb;
+	}
 	let need_sys_gw = (res.role == 'lan' && !res.primary?.gateway);
 	let missing_v6_devs = [];
 	for (let w in res.wans) {

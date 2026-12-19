@@ -266,7 +266,9 @@ function probe_all_gateways(mono, wan_info) {
 	for (let w in (wan_info?.wans ?? [])) {
 		active[w.name] = true;
 		let gw = w.gateway;
-		if (!w.up || !gw || !match(gw, /^\d+\.\d+\.\d+\.\d+$/)) {
+		let is_v4_gw = (type(gw) == 'string' && !!match(gw, /^\d+\.\d+\.\d+\.\d+$/));
+		let is_v6_gw = (type(gw) == 'string' && index(gw, ':') >= 0 && !!match(gw, /^[0-9a-fA-F:]+$/));
+		if (!w.up || (!is_v4_gw && !is_v6_gw)) {
 			wan_latencies[w.name] = { ms: null, ip: null, miss: 0, last_mono: mono ?? 0 };
 			continue;
 		}
@@ -280,10 +282,17 @@ function probe_all_gateways(mono, wan_info) {
 		let ping_gap = st.miss >= 3 ? (PING_INTERVAL * 4) : PING_INTERVAL;
 		if (mono != null && (mono - st.last_mono) >= ping_gap) {
 			st.last_mono = mono;
-			let iface_opt = (type(w.device) == 'string' && match(w.device, /^[A-Za-z0-9_.:-]{1,32}$/))
-				? ('-I ' + w.device + ' ')
-				: '';
-			let out = run_command('/bin/ping -c 1 -W 1 ' + iface_opt + gw + ' 2>/dev/null');
+			let safe_dev = (type(w.device) == 'string' && match(w.device, /^[A-Za-z0-9_.:-]{1,32}$/)) ? w.device : null;
+			let iface_opt = safe_dev ? ('-I ' + safe_dev + ' ') : '';
+			let out;
+			if (is_v6_gw) {
+				let target = (safe_dev && match(lc(gw), /^fe80:/)) ? (gw + '%' + safe_dev) : gw;
+				out = run_command('/bin/ping -6 -c 1 -W 1 ' + iface_opt + target + ' 2>/dev/null');
+				if (!match(out, /time[=<]([0-9.]+)\s*ms/))
+					out = run_command('/bin/ping6 -c 1 -W 1 ' + iface_opt + target + ' 2>/dev/null');
+			} else {
+				out = run_command('/bin/ping -c 1 -W 1 ' + iface_opt + gw + ' 2>/dev/null');
+			}
 			let m = match(out, /time[=<]([0-9.]+)\s*ms/);
 			if (m) {
 				st.ms = int((+m[1]) * 10.0 + 0.5) / 10.0;

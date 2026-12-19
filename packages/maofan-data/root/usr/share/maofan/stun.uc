@@ -508,15 +508,16 @@ function probe_single_wan(w, candidates, has_bin, prev_entry) {
 		let partial = null;
 		let last_err = null;
 		let done = false;
+		let probe_dev = w?.device4 ?? res.device;
 		for (let cand in candidates) {
 			let r = null;
 			let used_method = null;
 			if (has_bin) {
-				r = probe_via_binary(cand[0], cand[1], res.wan_ip, res.device, wan_status);
+				r = probe_via_binary(cand[0], cand[1], res.wan_ip, probe_dev, wan_status);
 				used_method = 'maofan-stun';
 			}
 			if (!r && sock) {
-				r = probe_via_ucode(cand[0], cand[1], res.wan_ip, res.device, wan_status);
+				r = probe_via_ucode(cand[0], cand[1], res.wan_ip, probe_dev, wan_status);
 				used_method = 'ucode-stun';
 			}
 			if (!r) {

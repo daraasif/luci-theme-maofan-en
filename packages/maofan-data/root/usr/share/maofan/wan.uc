@@ -631,6 +631,7 @@ function discover_kernel_uplink(base_res) {
 		up: true,
 		uptime: null,
 		device: primary_dev,
+		device4: dev4 || null,
 		phys_device: strip_vlan(primary_dev),
 		proto: proto,
 		metric: null,

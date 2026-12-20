@@ -622,6 +622,24 @@ if (main_entry?.error || !main_entry?.public_ip) {
 	}
 }
 
+// IPv6-only / 464XLAT fallback: native STUN has no IPv4 route, so fetch the
+// public IPv4 (carrier NAT64/CGNAT egress) over NAT64 via a plain-HTTP echo.
+if ((!main_entry.public_ip || main_entry.method == 'nat64') && fs.access('/usr/libexec/maofan-pubip4', 'x')) {
+	let pp = fs.popen('/usr/libexec/maofan-pubip4 2>/dev/null', 'r');
+	if (pp) {
+		let v4 = trim(pp.read('all') ?? '');
+		pp.close();
+		if (match(v4, /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/)) {
+			main_entry.public_ip = v4;
+			main_entry.method = 'nat64';
+			main_entry.error = null;
+			main_entry.time = time();
+			main_entry.type = (main_entry.type && main_entry.type != 'unknown') ? main_entry.type : '464XLAT';
+			all_preserved = false;
+		}
+	}
+}
+
 let result = {
 	version: 2,
 	server: main_entry.server,

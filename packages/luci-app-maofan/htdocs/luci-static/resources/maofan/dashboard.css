@@ -3544,13 +3544,16 @@ html[data-darkmode="true"] .mf-cg-tooltip {
    B-mode '.is-temp-stack': 48px right-aligned pct matching 52.3℃ right-aligned temperature values */
 .mf-hw-metric-grid {
 	display: grid;
-	grid-template-columns: 38px 36px minmax(64px, 1fr) 114px;
+	grid-template-columns: 62px 36px minmax(64px, 1fr) 114px;
 	align-items: center;
 	gap: 10px;
 }
 
 .mf-hw-metric-grid .mf-hw-label {
 	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .mf-hw-metric-grid .mf-hw-pct {
@@ -3698,7 +3701,7 @@ html[data-darkmode="true"] .mf-cg-tooltip {
 		gap: 10px;
 	}
 	.mf-hw-metric-grid {
-		grid-template-columns: 36px 36px minmax(46px, 1fr) 108px;
+		grid-template-columns: 58px 36px minmax(46px, 1fr) 108px;
 		gap: 6px;
 	}
 }
@@ -4270,7 +4273,7 @@ html[data-darkmode="true"] .mf-cg-tooltip {
 
 	/* Router hardware status: avoid memory text clipping & align rows cleanly on mobile */
 	.mf-hw-metric-grid {
-		grid-template-columns: 30px 34px minmax(42px, 1fr) 98px;
+		grid-template-columns: 60px 34px minmax(42px, 1fr) 98px;
 		gap: 6px;
 	}
 	.mf-hw-card.is-temp-stack .mf-hw-metric-grid {
@@ -4958,5 +4961,17 @@ html[data-darkmode="true"] .mf-sort-menu {
 	}
 	.mf-set-foot-actions {
 		justify-content: flex-end;
+	}
+}
+
+/* Mobile: keep the sort/filter dropdown inside the viewport (it is right-anchored
+   but its trigger sits near the left edge, so a 196px menu spilled off-screen). */
+@media (max-width: 520px) {
+	.mf-sort-menu {
+		right: auto;
+		left: 0;
+		min-width: 0;
+		width: max-content;
+		max-width: calc(100vw - 32px);
 	}
 }

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Print the public IPv4 (carrier NAT64/CGNAT egress) on an IPv6-only 464XLAT line.
+# No native IPv4 route exists, so resolve a plain-HTTP echo host's A record via the
+# Jio resolver, synthesise its NAT64 address (64:ff9b::<v4>) and fetch over IPv6.
+host=ip1.dynupdate.no-ip.com
+ip=$(nslookup "$host" 2405:200:800::11 2>/dev/null | awk '/^Address: [0-9]+\./{print $2; exit}')
+[ -n "$ip" ] || exit 1
+out=$(wget -q -T 8 -O - --header "Host: $host" "http://[64:ff9b::$ip]/" 2>/dev/null)
+case "$out" in
+	*.*.*.*) printf '%s' "$out" ;;
+	*) exit 1 ;;
+esac

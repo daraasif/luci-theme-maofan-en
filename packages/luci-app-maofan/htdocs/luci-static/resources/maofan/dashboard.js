@@ -873,7 +873,7 @@ function mount(root, api) {
 
 	var css = document.createElement('link');
 	css.rel = 'stylesheet';
-	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-19';
+	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-21';
 	document.head.appendChild(css);
 	root.classList.add('mf-dashboard');
 
@@ -2960,6 +2960,7 @@ function mount(root, api) {
 			restricted: { text: 'NAT2 · Restricted Cone', cls: 'info' },
 			'port-restricted': { text: 'NAT3 · Port Restricted', cls: 'warn' },
 			symmetric: { text: 'NAT4 · Symmetric', cls: 'danger' },
+			'464XLAT': { text: 'CGNAT · 464XLAT', cls: 'warn' },
 			unknown: { text: 'Undetermined', cls: 'muted' }
 		};
 		var natInfo;
@@ -3030,7 +3031,7 @@ function mount(root, api) {
 		ui.wanProtoPill.title = uplink.role === 'lan'
 			? ('Bypass router: upstream via LAN · ' + formatWanProto(activeWan && activeWan.proto))
 			: ('Protocol: ' + formatWanProto(activeWan && activeWan.proto));
-		setText(ui.wanIpEl, activeWan && activeWan.ip);
+		setText(ui.wanIpEl, (activeWan && activeWan.ip && activeWan.ip.indexOf('.') >= 0 && activeWan.ip.indexOf(':') < 0) ? activeWan.ip : (activeNat && activeNat.public_ip));
 		setText(ui.pubIpEl, activeNat && activeNat.public_ip);
 		setText(ui.gwEl, activeWan && activeWan.gateway);
 		var lat = activeWan && activeWan.gateway_latency_ms;

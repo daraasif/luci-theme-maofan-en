@@ -239,6 +239,9 @@ let last_wan_state = {};
 let wan_latencies = {};
 let gateway_latency_ms = null;
 let gateway_latency_ip = null;
+// 464XLAT upstream-latency fallback state (see probe_all_gateways)
+let dns_lat_ms = null;
+let dns_lat_mono = -PING_INTERVAL;
 
 // Built-in conntrack per-device live rate + fallback accounting
 // Live rates update every 3s (6s/9s under high conntrack load) even when nlbwmon is active,
@@ -425,6 +428,29 @@ function probe_all_gateways(mono, wan_info) {
 	} else {
 		gateway_latency_ms = null;
 		gateway_latency_ip = null;
+	}
+	// 464XLAT: the IPv4 gateway is a local CLAT (e.g. tayga 192.0.0.2 on nat64, not on the WAN
+	// device), so the bound probe above always misses. Fall back to pinging the first upstream
+	// IPv6 DNS for a meaningful latency instead of N/A. Write it into the primary's per-wan state
+	// (keeping its gateway IP) so the snapshot cache, which matches ip==gateway, surfaces it.
+	if (gateway_latency_ms == null && mono != null && p && wan_latencies[p.name]) {
+		let dns6 = null;
+		for (let d in (p.dns ?? [])) {
+			if (type(d) == 'string' && index(d, ':') >= 0) { dns6 = d; break; }
+		}
+		let tgt = dns6 ?? '2606:4700:4700::1111';
+		if ((mono - dns_lat_mono) >= PING_INTERVAL) {
+			dns_lat_mono = mono;
+			let out = run_command('/bin/ping -6 -c 1 -W 1 ' + tgt + ' 2>/dev/null');
+			let m = match(out, /time[=<]([0-9.]+)\s*ms/);
+			if (m)
+				dns_lat_ms = int((+m[1]) * 10.0 + 0.5) / 10.0;
+		}
+		if (dns_lat_ms != null) {
+			gateway_latency_ms = dns_lat_ms;
+			wan_latencies[p.name].ms = dns_lat_ms;
+			wan_latencies[p.name].miss = 0;
+		}
 	}
 }
 

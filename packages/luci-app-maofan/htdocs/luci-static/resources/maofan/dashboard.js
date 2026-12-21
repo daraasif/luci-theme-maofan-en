@@ -3,7 +3,7 @@
 'require maofan.core as core';
 'require maofan.overlays as overlays';
 
-var VERSION = '1.3.1';
+var VERSION = '1.3.2';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var DEFAULT_VISIBLE_DEVICES = 6;
 
@@ -873,7 +873,7 @@ function mount(root, api) {
 
 	var css = document.createElement('link');
 	css.rel = 'stylesheet';
-	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-21';
+	css.href = (typeof L !== 'undefined' ? L.resource() : '/resources') + '/maofan/dashboard.css?v=' + VERSION + '-22';
 	document.head.appendChild(css);
 	root.classList.add('mf-dashboard');
 
@@ -1576,7 +1576,7 @@ function mount(root, api) {
 			d: 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z'
 		}));
 		var ghLink = el('a', 'mf-set-link mf-set-gh');
-		ghLink.href = 'https://github.com/huladabang/luci-theme-maofan';
+		ghLink.href = 'https://github.com/daraasif/luci-theme-maofan-en';
 		ghLink.target = '_blank';
 		ghLink.rel = 'noreferrer';
 		ghLink.title = 'MaoFan GitHub repository';
@@ -2118,13 +2118,17 @@ function mount(root, api) {
 			row: add(el('div', 'mf-row mf-row-ipv6'), [el('span', 'mf-row-label', 'IPv6'), ipv6ValEl]),
 			valEl: ipv6ValEl
 		};
+		var ponValEl = el('div', 'mf-pon-val');
+		var ponRowEl = add(el('div', 'mf-row mf-row-pon'), [el('span', 'mf-row-label', '光路状态'), ponValEl]);
+		ponRowEl.style.display = 'none';
 		var internetRows = add(el('div', 'mf-internet-rows'), [
 			wanIpRow.row,
 			pubIpRow.row,
 			gwRow.row,
 			gwLatRow,
 			dnsRow.row,
-			ipv6Row.row
+			ipv6Row.row,
+			ponRowEl
 		]);
 
 		add(internetCard, [
@@ -2442,6 +2446,8 @@ function mount(root, api) {
 			gwLatPill: gwLatPill,
 			dnsEl: dnsRow.valEl,
 			ipv6El: ipv6Row.valEl,
+			ponRowEl: ponRowEl,
+			ponValEl: ponValEl,
 			devicesCard: devicesCard,
 			tabOnlineBtn: tabOnlineBtn,
 			tabOfflineBtn: tabOfflineBtn,
@@ -2689,13 +2695,14 @@ function mount(root, api) {
 		var duplexText = p.duplex === 'full' ? 'Full Duplex' : (p.duplex === 'half' ? 'Half Duplex' : '');
 		var speedText = isUsb
 			? (up ? (p.usb_gen || 'Connected') : 'Disconnected')
-			: formatPortSpeed(p.speed, up);
+			: (!(p.speed > 0) && p.speed_text ? (up ? p.speed_text : 'Disconnected') : formatPortSpeed(p.speed, up));
 		if (isUsb) {
 			item.title = label + ' · ' + (up ? ('Connected · ' + (p.product || 'USB Device')) : 'Empty');
 		} else {
 			item.title = label + ' (' + p.name + ') · ' + (up ? 'Connected' : 'Disconnected') +
-				(p.speed > 0 ? (' · ' + p.speed + ' Mbps') : '') +
-				(duplexText ? (' · ' + duplexText) : '');
+				(p.speed > 0 ? (' · ' + p.speed + ' Mbps') : (p.speed_text ? (' · ' + p.speed_text) : '')) +
+				(duplexText ? (' · ' + duplexText) : '') +
+				(p.pon_rx != null ? (' · RX ' + p.pon_rx.toFixed(1) + ' dBm') : '');
 		}
 		add(item, [
 			iconBox,
@@ -3113,6 +3120,37 @@ function mount(root, api) {
 			}
 		}
 
+		if (s.pon && s.pon.device) {
+			var pon = s.pon;
+			var ponStateCls = pon.registered ? 'ok' : (pon.optical_signal ? 'warn' : 'danger');
+			var ponNodes = [el('span', 'mf-badge-sm ' + ponStateCls, pon.state_label || (pon.registered ? '已注册' : '未注册'))];
+			var rxOk = typeof pon.rx_power === 'number';
+			var txOk = typeof pon.tx_power === 'number';
+			if (rxOk || txOk) {
+				var pParts = [];
+				if (rxOk) pParts.push('收 ' + (pon.rx_power > 0 ? '+' : '') + pon.rx_power.toFixed(1));
+				if (txOk) pParts.push('发 ' + (pon.tx_power > 0 ? '+' : '') + pon.tx_power.toFixed(1));
+				var pCls = 'mf-pon-power';
+				if (rxOk && (pon.rx_power < -27 || pon.rx_power > -6)) pCls += ' is-danger';
+				else if (rxOk && (pon.rx_power < -24 || pon.rx_power > -8)) pCls += ' is-warn';
+				ponNodes.push(el('span', pCls, pParts.join(' / ') + ' dBm'));
+			}
+			ui.ponValEl.replaceChildren.apply(ui.ponValEl, ponNodes);
+			var ponTips = [];
+			if (pon.mode_label) ponTips.push('制式: ' + pon.mode_label);
+			if (rxOk) ponTips.push('收光功率: ' + pon.rx_power.toFixed(2) + ' dBm');
+			if (txOk) ponTips.push('发光功率: ' + pon.tx_power.toFixed(2) + ' dBm');
+			if (typeof pon.temperature === 'number') ponTips.push('模块温度: ' + pon.temperature.toFixed(1) + '℃');
+			if (typeof pon.voltage === 'number') ponTips.push('供电电压: ' + pon.voltage.toFixed(2) + ' V');
+			if (typeof pon.tx_bias === 'number') ponTips.push('偏置电流: ' + pon.tx_bias.toFixed(1) + ' mA');
+			if (pon.llid != null) ponTips.push('LLID: ' + pon.llid);
+			if (pon.bridge) ponTips.push('桥接: ' + pon.bridge);
+			ui.ponRowEl.title = ponTips.join(' · ');
+			ui.ponRowEl.style.display = '';
+		} else {
+			ui.ponRowEl.style.display = 'none';
+		}
+
 		var status = core.ipStatus(activeWan, activeNat, s.time);
 		ui.pubIpEl.title = status.text;
 
@@ -3325,6 +3363,8 @@ function mount(root, api) {
 				return d.band + ': ' + d.temp + '℃';
 			}).join(' · ');
 			tempNodes.push(makeTempGauge('Wi-Fi', 'Wi-Fi Radio', temps.wifi, (wTip ? (wTip + ' · ') : '') + 'Wireless radio temperature'));
+		} else if (temps.pon != null) {
+			tempNodes.push(makeTempGauge('Optical', 'Optical module temp', temps.pon, 'PON optical module sensor temperature (healthy < 65℃)'));
 		}
 		if (!tempNodes.length)
 			tempNodes.push(el('span', 'mf-note', 'No temperature sensors available'));

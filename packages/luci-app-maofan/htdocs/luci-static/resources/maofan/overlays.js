@@ -2230,8 +2230,8 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 
 	var staticNameInput = el('input', 'mf-dr-input');
 	staticNameInput.type = 'text';
-	staticNameInput.maxLength = 48;
-	staticNameInput.placeholder = 'Optional; leave empty to keep unchanged';
+	staticNameInput.maxLength = 63;
+	staticNameInput.placeholder = 'Optional; letters, numbers and - only';
 
 	var staticGwSelect = el('select', 'mf-dr-select');
 	var staticGwRow = add(el('div', 'mf-dr-field'), [
@@ -2406,6 +2406,15 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 		return typeof s === 'string' && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(s.trim());
 	}
 
+	function isValidDhcpHostname(s) {
+		if (typeof s !== 'string')
+			return false;
+		var t = s.trim();
+		if (!t)
+			return true;
+		return /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(t);
+	}
+
 	function applyStaticInfo(info) {
 		staticInfo = info;
 		var isDg = info && info.mode === 'device-gateway';
@@ -2430,8 +2439,17 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			staticIpInput.placeholder = 'e.g. ' + prefix + '.100';
 		}
 
-		var defaultName = b.name || (c.name && !looksLikeMac(c.name) ? c.name : '') || (c.hostname && !looksLikeMac(c.hostname) ? c.hostname : '');
+		// #78: Never auto-fill Chinese/invalid custom display names into dnsmasq DHCP hostname
+		var pickValidHost = function(v) {
+			return (typeof v === 'string' && v.trim() && !looksLikeMac(v) && isValidDhcpHostname(v)) ? v.trim() : '';
+		};
+		var defaultName = (typeof b.name === 'string' && b.name.trim())
+			? b.name.trim()
+			: (pickValidHost(c.hostname) || pickValidHost(c.name) || '');
 		staticNameInput.value = defaultName;
+		var hasLegacyBadName = !!(defaultName && !isValidDhcpHostname(defaultName));
+		staticNameInput.classList.toggle('is-invalid', hasLegacyBadName);
+		staticIpInput.classList.remove('is-invalid');
 
 		if (isDg) {
 			staticGwRow.style.display = '';
@@ -2462,7 +2480,9 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 		}
 
 		unbindStaticBtn.style.display = b.bound ? '' : 'none';
-		if (isDg && info.dg_enabled === false) {
+		if (hasLegacyBadName) {
+			showStaticMsg('The saved hostname contains invalid non-ASCII or special characters that may break dnsmasq; change it to letters/numbers/hyphens or clear it, then save again.', 'warn');
+		} else if (isDg && info.dg_enabled === false) {
 			showStaticMsg('Device Gateway plugin is currently disabled globally; enable it before saving.', 'warn');
 		}
 	}
@@ -2516,11 +2536,21 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			return;
 		var isDelete = action === 'delete';
 		var ipVal = staticIpInput.value.trim();
+		var nameVal = staticNameInput.value.trim();
 		if (!isDelete && !looksLikeIpv4(ipVal)) {
+			staticIpInput.classList.add('is-invalid');
 			showStaticMsg('Please enter a valid IPv4 address, e.g. 192.168.1.100', 'err');
 			staticIpInput.focus();
 			return;
 		}
+		staticIpInput.classList.remove('is-invalid');
+		if (!isDelete && nameVal && !isValidDhcpHostname(nameVal)) {
+			staticNameInput.classList.add('is-invalid');
+			showStaticMsg('Hostname may contain only letters, numbers and hyphens (-); no spaces or special characters (may be left empty)', 'err');
+			staticNameInput.focus();
+			return;
+		}
+		staticNameInput.classList.remove('is-invalid');
 		var isDg = staticInfo && staticInfo.mode === 'device-gateway';
 		var dnsMode = isDg ? staticDnsSelect.value : 'inherit';
 		var dnsVal = (isDg && dnsMode === 'custom') ? staticDnsInput.value.trim() : '';
@@ -2566,6 +2596,20 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			unbindStaticBtn.textContent = 'Remove Static IP';
 		}
 	}
+
+	staticNameInput.addEventListener('input', function() {
+		var v = staticNameInput.value.trim();
+		var bad = !!(v && !isValidDhcpHostname(v));
+		staticNameInput.classList.toggle('is-invalid', bad);
+		if (bad)
+			showStaticMsg('Hostname may contain only letters, numbers and hyphens (-); no spaces or special characters (may be left empty)', 'err');
+		else if (staticMsgEl.classList.contains('err'))
+			showStaticMsg('');
+	});
+	staticIpInput.addEventListener('input', function() {
+		var v = staticIpInput.value.trim();
+		staticIpInput.classList.toggle('is-invalid', !!(v && !looksLikeIpv4(v)));
+	});
 
 	[staticIpInput, staticNameInput, staticDnsInput].forEach(function(inp) {
 		inp.addEventListener('keydown', function(ev) {
@@ -2765,10 +2809,18 @@ function createDeviceDrawer(hostRoot, api, helpers, callbacks) {
 			], dhcpSub, openConnsFn));
 		} else {
 			setText(qualityTitle, 'Connection Status');
+			var hasCustWifi = !!(c.custom_access && c.custom_access !== 'wired');
+			var accessTileIcon = hasCustWifi ? 'wifi' : 'wired';
+			var accessTileLabel = hasCustWifi
+				? (c.custom_access === '5g'
+					? 'Wi-Fi · 5 GHz'
+					: (c.custom_access === '2.4g' ? 'Wi-Fi · 2.4 GHz' : 'Wi-Fi'))
+				: 'Wired';
+			var accessTileSub = (hasCustWifi ? 'Manual · ' : '') + 'Interface ' + (c.device || 'br-lan');
 			tiles.push(makeQualityTile('Access', [
-				helpers.icon('wired', 'mf-ico'),
-				el('strong', 'mf-dr-qval', 'Wired')
-			], 'Interface ' + (c.device || 'br-lan')));
+				helpers.icon(accessTileIcon, 'mf-ico'),
+				el('strong', 'mf-dr-qval', accessTileLabel)
+			], accessTileSub));
 
 			tiles.push(makeQualityTile('Connections', [
 				el('strong', 'mf-dr-qval', connsCount),

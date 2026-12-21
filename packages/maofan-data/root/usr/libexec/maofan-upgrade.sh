@@ -4,8 +4,8 @@
 set -eu
 trap '' HUP
 
-REPO="huladabang/luci-theme-maofan"
-META_URL="https://mao.fan/openwrt/theme/latest.json"
+REPO="daraasif/luci-theme-maofan-en"
+META_URL=""
 API_URL="https://api.github.com/repos/${REPO}/releases/latest"
 DEFAULT_REL="r1"
 MANIFEST_FILE="/etc/maofan/installed-files.list"
@@ -223,9 +223,9 @@ download_asset() {
 	fname="$1"
 	dest="$TMP_DIR/$fname"
 	if [ "$USE_MIRROR" -eq 1 ]; then
-		base_order="maofan ghproxy direct"
+		base_order="ghproxy direct"
 	else
-		base_order="direct maofan ghproxy"
+		base_order="direct ghproxy"
 	fi
 	order="$base_order"
 	if [ -n "$PREFERRED_CHANNEL" ]; then

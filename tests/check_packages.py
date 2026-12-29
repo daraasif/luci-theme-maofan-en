@@ -35,5 +35,7 @@ for pkg in sorted((root / 'dist').glob('*.ipk')):
 					or 'etc/init.d/' in name
 				):
 					assert m.mode == 0o755, (name, oct(m.mode))
-					assert b'\r\n' not in data, (name, 'contains CRLF')
+					# maofan-screen is a compiled binary; CRLF check is for text scripts only
+					if not name.endswith('maofan-screen'):
+						assert b'\r\n' not in data, (name, 'contains CRLF')
 	print('OK', pkg.name)

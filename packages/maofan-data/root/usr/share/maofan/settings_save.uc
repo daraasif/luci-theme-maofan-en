@@ -145,7 +145,7 @@ if (exists(req, 'screen_enabled') && req.screen_enabled != null && fs.access('/u
 	cfg.set('maofan_screen', 'main', 'wifi_qr', sc_qr);
 
 	if (!cfg.commit('maofan_screen'))
-		reply({ ok: false, error: '保存副屏配置失败，请检查只读文件系统或权限' });
+		reply({ ok: false, error: 'Failed to save secondary-screen settings; check for a read-only filesystem or permissions' });
 
 	let sc_running = false;
 	for (let entry in fs.lsdir('/proc') ?? []) {

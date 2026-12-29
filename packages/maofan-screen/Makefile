@@ -11,7 +11,7 @@ define Package/maofan-screen
   SECTION:=luci
   CATEGORY:=LuCI
   TITLE:=MaoFan native OLED/IPS screen companion for GL.iNet GL-VB7200BE
-  URL:=https://github.com/huladabang/luci-theme-maofan
+  URL:=https://github.com/daraasif/luci-theme-maofan-en
   DEPENDS:=+maofan-data
 endef
 

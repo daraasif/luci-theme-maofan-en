@@ -427,12 +427,12 @@ fi
 
 SCREEN_DOWNLOADED=0
 if detect_screen_support; then
-	write_state "running" 3 72 "检测到云帆 V7，正在下载副屏组件…" "$TARGET_VER"
-	log_line "检测到 172x320 副屏硬件，下载 ${PKG_SCREEN}…"
+	write_state "running" 3 72 "Yunfan V7 detected, downloading secondary-screen component…" "$TARGET_VER"
+	log_line "172x320 secondary-screen hardware detected, downloading ${PKG_SCREEN}…"
 	if download_asset "$PKG_SCREEN"; then
 		SCREEN_DOWNLOADED=1
 	else
-		log_line "提示：${PKG_SCREEN} 下载失败，跳过副屏更新"
+		log_line "Note: failed to download ${PKG_SCREEN}; skipping secondary-screen update"
 	fi
 fi
 
@@ -544,9 +544,9 @@ fi
 # Install or upgrade maofan-screen companion on supported GL-VB7200BE hardware
 if [ "$SCREEN_DOWNLOADED" -eq 1 ]; then
 	if install_screen_pkg; then
-		log_line "已安装/更新云帆 V7 副屏组件"
+		log_line "Installed/updated the Yunfan V7 secondary-screen component"
 	else
-		log_line "提示：副屏组件更新失败（不影响主题升级）"
+		log_line "Note: secondary-screen update failed (theme upgrade is unaffected)"
 	fi
 fi
 

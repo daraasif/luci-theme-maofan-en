@@ -11,7 +11,7 @@ define Package/maofan-stun
   SECTION:=net
   CATEGORY:=Network
   TITLE:=MaoFan lightweight RFC 5780 STUN NAT probe
-  URL:=https://github.com/huladabang/luci-theme-maofan
+  URL:=https://github.com/daraasif/luci-theme-maofan-en
 endef
 
 define Package/maofan-stun/description

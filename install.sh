@@ -165,7 +165,7 @@ do_uninstall() {
 	if [ -x /etc/init.d/maofan-screen ]; then
 		/etc/init.d/maofan-screen stop >/dev/null 2>&1 || true
 		/etc/init.d/maofan-screen disable >/dev/null 2>&1 || true
-		log "已停止 MaoFan 副屏并恢复原厂屏幕"
+		log "Stopped the MaoFan secondary screen and restored the stock screen"
 	fi
 
 	if command -v opkg >/dev/null 2>&1; then
@@ -391,7 +391,7 @@ if command -v sha256sum >/dev/null 2>&1 && download_asset "SHA256SUMS.txt"; then
 		if grep "  ${PKG_SCREEN}\$" "$TMP_DIR/SHA256SUMS.txt" >> "$TMP_DIR/verify.sums" 2>/dev/null; then
 			:
 		else
-			warn "SHA256SUMS.txt 中未包含 ${PKG_SCREEN}，已跳过副屏安装"
+			warn "SHA256SUMS.txt has no entry for ${PKG_SCREEN}; skipped secondary-screen install"
 			SCREEN_DOWNLOADED=0
 		fi
 	fi
@@ -400,7 +400,7 @@ if command -v sha256sum >/dev/null 2>&1 && download_asset "SHA256SUMS.txt"; then
 			die "Package SHA-256 verification failed; aborting"
 	fi
 elif [ "$SCREEN_DOWNLOADED" -eq 1 ]; then
-	warn "无法校验副屏组件 SHA256，跳过副屏安装，可稍后在设置中重试"
+	warn "Cannot verify the secondary-screen component SHA256; skipping it, retry later from Settings"
 	SCREEN_DOWNLOADED=0
 fi
 
@@ -522,7 +522,7 @@ install_via_opkg() {
 }
 
 install_screen_unpack() {
-	log "正在以兼容解包模式安装副屏组件（${PKG_SCREEN}）..."
+	log "Installing secondary-screen component via compatibility unpack mode (${PKG_SCREEN})..."
 	mkdir -p /etc/maofan "$TMP_DIR/unpack_screen"
 	had_sc_cfg=0
 	[ -f /etc/config/maofan_screen ] && had_sc_cfg=1
@@ -574,21 +574,21 @@ install_screen_pkg() {
 		fi
 		if opkg install "$TMP_DIR/$PKG_SCREEN"; then
 			ensure_screen_service
-			log "已通过 opkg 安装并启动 MaoFan 副屏组件"
+			log "Installed and started the MaoFan secondary-screen component via opkg"
 			return 0
 		fi
 		if opkg install --nodeps "$TMP_DIR/$PKG_SCREEN"; then
 			ensure_screen_service
-			log "已通过 opkg (--nodeps) 安装并启动 MaoFan 副屏组件"
+			log "Installed and started the MaoFan secondary-screen component via opkg (--nodeps)"
 			return 0
 		fi
-		warn "opkg 安装副屏包受限，自动回退兼容解包模式..."
+		warn "opkg could not install the secondary-screen package; falling back to compatibility unpack mode..."
 	fi
 	if install_screen_unpack; then
 		ensure_screen_service
-		log "已安装并启动 MaoFan 副屏组件（可在设置页随时开关或恢复原厂屏）"
+		log "Installed and started the MaoFan secondary-screen component (toggle it or restore the stock screen in Settings)"
 	else
-		warn "副屏组件安装失败（不影响主题与仪表盘正常使用）"
+		warn "Secondary-screen component install failed (theme and dashboard are unaffected)"
 	fi
 }
 

@@ -383,9 +383,9 @@ if (!valid_ipv4(ip))
 let name_provided = exists(req, 'name');
 let raw_name = (type(req.name) == 'string') ? trim_spaces(req.name) : '';
 if (name_provided && req.name != null && type(req.name) != 'string')
-	respond({ ok: false, error: '主机名必须为字符串' });
+	respond({ ok: false, error: 'Hostname must be a string' });
 if (length(raw_name) && !valid_dhcp_hostname(raw_name))
-	respond({ ok: false, error: '主机名仅支持英文字母、数字和短横线（-），不能包含中文、空格或特殊符号（可留空）' });
+	respond({ ok: false, error: 'Hostname may only contain letters, digits and hyphens (-); no spaces or special characters (may be left empty)' });
 let name = raw_name;
 let conflict = check_ip_conflict(cfg, ip, mac, dg_avail);
 if (conflict)
@@ -501,7 +501,7 @@ if (dg_avail) {
 			restore_file(DHCP_CONFIG_PATH, backup_dhcp);
 			run_cmd(DG_SYNC_PATH);
 			run_cmd('/etc/init.d/dnsmasq reload');
-			respond({ ok: false, error: reload_res.out || '重载 dnsmasq 失败，已恢复原配置' });
+			respond({ ok: false, error: reload_res.out || 'Failed to reload dnsmasq; previous configuration restored' });
 		}
 	}
 

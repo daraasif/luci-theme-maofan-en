@@ -1900,7 +1900,7 @@ function mount(root, api) {
 				scBox.style.display = '';
 				scEnableCheck.checked = sc.enabled !== false;
 				scStatusBadge.className = 'mf-set-screen-badge ' + (sc.running ? 'is-on' : 'is-off');
-				setText(scStatusBadge, sc.running ? '副屏运行中' : '原厂屏幕');
+				setText(scStatusBadge, sc.running ? 'Running' : 'Stock screen');
 				var pg = String(sc.default_page != null ? sc.default_page : 0);
 				scPageSelect.value = (pg === '1' || pg === '2' || pg === '3') ? pg : '0';
 				var br = Number(sc.brightness != null ? sc.brightness : 120);
@@ -1914,7 +1914,7 @@ function mount(root, api) {
 				scInstallWrap.style.display = '';
 				scInstallBtn.disabled = scInstalling;
 				if (!scInstalling)
-					setText(scInstallBtn, '一键安装并开启副屏');
+					setText(scInstallBtn, 'Install and enable secondary screen');
 			} else {
 				scBox.style.display = 'none';
 				scInstallWrap.style.display = 'none';
@@ -2329,7 +2329,7 @@ function mount(root, api) {
 			valEl: ipv6ValEl
 		};
 		var ponValEl = el('div', 'mf-pon-val');
-		var ponRowEl = add(el('div', 'mf-row mf-row-pon'), [el('span', 'mf-row-label', '光路状态'), ponValEl]);
+		var ponRowEl = add(el('div', 'mf-row mf-row-pon'), [el('span', 'mf-row-label', 'Optical Link'), ponValEl]);
 		ponRowEl.style.display = 'none';
 		var internetRows = add(el('div', 'mf-internet-rows'), [
 			wanIpRow.row,
@@ -3339,13 +3339,13 @@ function mount(root, api) {
 		if (s.pon && s.pon.device) {
 			var pon = s.pon;
 			var ponStateCls = pon.registered ? 'ok' : (pon.optical_signal ? 'warn' : 'danger');
-			var ponNodes = [el('span', 'mf-badge-sm ' + ponStateCls, pon.state_label || (pon.registered ? '已注册' : '未注册'))];
+			var ponNodes = [el('span', 'mf-badge-sm ' + ponStateCls, pon.state_label || (pon.registered ? 'Registered' : 'Not registered'))];
 			var rxOk = typeof pon.rx_power === 'number';
 			var txOk = typeof pon.tx_power === 'number';
 			if (rxOk || txOk) {
 				var pParts = [];
-				if (rxOk) pParts.push('收 ' + (pon.rx_power > 0 ? '+' : '') + pon.rx_power.toFixed(1));
-				if (txOk) pParts.push('发 ' + (pon.tx_power > 0 ? '+' : '') + pon.tx_power.toFixed(1));
+				if (rxOk) pParts.push('RX ' + (pon.rx_power > 0 ? '+' : '') + pon.rx_power.toFixed(1));
+				if (txOk) pParts.push('TX ' + (pon.tx_power > 0 ? '+' : '') + pon.tx_power.toFixed(1));
 				var pCls = 'mf-pon-power';
 				if (rxOk && (pon.rx_power < -27 || pon.rx_power > -6)) pCls += ' is-danger';
 				else if (rxOk && (pon.rx_power < -24 || pon.rx_power > -8)) pCls += ' is-warn';
@@ -3353,14 +3353,14 @@ function mount(root, api) {
 			}
 			ui.ponValEl.replaceChildren.apply(ui.ponValEl, ponNodes);
 			var ponTips = [];
-			if (pon.mode_label) ponTips.push('制式: ' + pon.mode_label);
-			if (rxOk) ponTips.push('收光功率: ' + pon.rx_power.toFixed(2) + ' dBm');
-			if (txOk) ponTips.push('发光功率: ' + pon.tx_power.toFixed(2) + ' dBm');
-			if (typeof pon.temperature === 'number') ponTips.push('模块温度: ' + pon.temperature.toFixed(1) + '℃');
-			if (typeof pon.voltage === 'number') ponTips.push('供电电压: ' + pon.voltage.toFixed(2) + ' V');
-			if (typeof pon.tx_bias === 'number') ponTips.push('偏置电流: ' + pon.tx_bias.toFixed(1) + ' mA');
+			if (pon.mode_label) ponTips.push('Mode: ' + pon.mode_label);
+			if (rxOk) ponTips.push('RX power: ' + pon.rx_power.toFixed(2) + ' dBm');
+			if (txOk) ponTips.push('TX power: ' + pon.tx_power.toFixed(2) + ' dBm');
+			if (typeof pon.temperature === 'number') ponTips.push('Module temperature: ' + pon.temperature.toFixed(1) + '°C');
+			if (typeof pon.voltage === 'number') ponTips.push('Supply voltage: ' + pon.voltage.toFixed(2) + ' V');
+			if (typeof pon.tx_bias === 'number') ponTips.push('Bias current: ' + pon.tx_bias.toFixed(1) + ' mA');
 			if (pon.llid != null) ponTips.push('LLID: ' + pon.llid);
-			if (pon.bridge) ponTips.push('桥接: ' + pon.bridge);
+			if (pon.bridge) ponTips.push('Bridge: ' + pon.bridge);
 			ui.ponRowEl.title = ponTips.join(' · ');
 			ui.ponRowEl.style.display = '';
 		} else {
@@ -3556,7 +3556,7 @@ function mount(root, api) {
 			var gauge;
 			if (tempLayout === 'stack') {
 				gauge = add(el('div', 'mf-temp-gauge tone-' + lvl), [
-					el('strong', 'mf-temp-v', val.toFixed(1) + '℃'),
+					el('strong', 'mf-temp-v', val.toFixed(1) + '°C'),
 					add(el('div', 'mf-temp-track'), [fill]),
 					el('span', 'mf-temp-k', stackLabel)
 				]);
@@ -3564,7 +3564,7 @@ function mount(root, api) {
 				gauge = add(el('div', 'mf-temp-gauge tone-' + lvl), [
 					add(el('div', 'mf-temp-g-head'), [
 						el('span', 'mf-temp-k', gridLabel),
-						el('strong', 'mf-temp-v', val.toFixed(1) + '℃')
+						el('strong', 'mf-temp-v', val.toFixed(1) + '°C')
 					]),
 					add(el('div', 'mf-temp-track'), [fill])
 				]);
@@ -3576,7 +3576,7 @@ function mount(root, api) {
 			tempNodes.push(makeTempGauge('CPU', 'CPU Core', temps.cpu, 'CPU sensor temperature (healthy < 62°C)'));
 		if (temps.wifi != null) {
 			var wTip = (temps.wifi_details || []).map(function(d) {
-				return d.band + ': ' + d.temp + '℃';
+				return d.band + ': ' + d.temp + '°C';
 			}).join(' · ');
 			tempNodes.push(makeTempGauge('Wi-Fi', 'Wi-Fi Radio', temps.wifi, (wTip ? (wTip + ' · ') : '') + 'Wireless radio temperature'));
 		} else if (temps.pon != null) {

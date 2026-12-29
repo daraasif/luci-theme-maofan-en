@@ -30,6 +30,7 @@ for pkg in sorted((root / 'dist').glob('*.ipk')):
 					'libexec/rpcd/' in name
 					or name.endswith('maofan-run')
 					or name.endswith('maofan-upgrade.sh')
+					or name.endswith('maofan-screen')
 					or '/uci-defaults/' in name
 					or 'etc/init.d/' in name
 				):

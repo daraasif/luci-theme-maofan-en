@@ -15,6 +15,7 @@ STATE_TMP="/tmp/maofan-upgrade.json.new"
 LOG_FILE="/tmp/maofan-upgrade.log"
 
 USE_MIRROR=1
+SCREEN_ONLY=0
 REQ_VER=""
 TMP_DIR=""
 TARGET_VER=""
@@ -27,6 +28,10 @@ while [ "$#" -gt 0 ]; do
 			;;
 		--direct)
 			USE_MIRROR=0
+			shift
+			;;
+		--screen-only)
+			SCREEN_ONLY=1
 			shift
 			;;
 		--target)
@@ -115,14 +120,18 @@ if [ -n "$tmp_kb" ] && [ "$tmp_kb" -lt 1024 ] 2>/dev/null; then
 	fail "Insufficient /tmp space (${tmp_kb} KB free, at least 1024 KB required)"
 fi
 
-if command -v opkg >/dev/null 2>&1; then
+if command -v apk >/dev/null 2>&1 && [ -s /lib/apk/db/installed ]; then
+	PKG_MGR="apk"
+elif command -v opkg >/dev/null 2>&1 && [ -s /usr/lib/opkg/status ]; then
 	PKG_MGR="opkg"
 elif command -v apk >/dev/null 2>&1; then
 	PKG_MGR="apk"
+elif command -v opkg >/dev/null 2>&1; then
+	PKG_MGR="opkg"
 else
 	PKG_MGR="unpack"
 fi
-log_line "Environment OK (pkg mgr: ${PKG_MGR}, downloader: ${FETCH_TOOL}, mirror: ${USE_MIRROR})"
+log_line "Environment OK (pkg mgr: ${PKG_MGR}, downloader: ${FETCH_TOOL}, mirror: ${USE_MIRROR}, screen-only: ${SCREEN_ONLY})"
 
 fetch_to_file() {
 	url="$1"
@@ -190,9 +199,21 @@ TAG_VER="v${TARGET_VER}"
 PKG1="maofan-data_${PKG_VER}_all.ipk"
 PKG2="luci-app-maofan_${PKG_VER}_all.ipk"
 PKG3="luci-theme-maofan_${PKG_VER}_all.ipk"
+PKG_SCREEN="maofan-screen_${PKG_VER}_aarch64.ipk"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG_VER}"
 CDN_BASE="https://mao.fan/openwrt/theme/releases/${TAG_VER}"
 PREFERRED_CHANNEL=""
+
+detect_screen_support() {
+	case "$(uname -m 2>/dev/null || true)" in
+		aarch64|arm64) ;;
+		*) return 1 ;;
+	esac
+	[ -c /dev/fb0 ] || return 1
+	[ "$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null || true)" = "172,320" ] || return 1
+	[ "$(cat /sys/class/graphics/fb0/bits_per_pixel 2>/dev/null || true)" = "16" ] || return 1
+	return 0
+}
 
 log_line "Target version: ${TAG_VER} (${PKG_VER})"
 write_state "running" 3 28 "Downloading SHA256SUMS.txt…" "$TARGET_VER"
@@ -273,13 +294,114 @@ detect_stun_arch() {
 	esac
 }
 
-# Download SHA256SUMS.txt and the 3 ipk packages with per-file progress updates
+install_screen_unpack() {
+	log_line "Installing secondary-screen component in compatible unpack mode (${PKG_SCREEN})…"
+	mkdir -p /etc/maofan "$TMP_DIR/unpack_screen"
+	had_sc_cfg=0
+	[ -f /etc/config/maofan_screen ] && had_sc_cfg=1
+	[ "$had_sc_cfg" -eq 1 ] && cp -p /etc/config/maofan_screen "$TMP_DIR/maofan_screen.cfg.bak"
+
+	if [ -x /etc/init.d/maofan-screen ]; then
+		MAOFAN_SCREEN_RESTARTING=1 /etc/init.d/maofan-screen stop >/dev/null 2>&1 || true
+	fi
+
+	tar -xzf "$TMP_DIR/$PKG_SCREEN" -C "$TMP_DIR/unpack_screen" || return 1
+	[ -f "$TMP_DIR/unpack_screen/data.tar.gz" ] || return 1
+	: > "$TMP_DIR/screen_manifest.raw"
+	tar -tzf "$TMP_DIR/unpack_screen/data.tar.gz" | sed -n 's:^\./:/:p' >> "$TMP_DIR/screen_manifest.raw" || true
+	tar -xzf "$TMP_DIR/unpack_screen/data.tar.gz" -C / || return 1
+
+	if [ "$had_sc_cfg" -eq 1 ]; then
+		mv -f "$TMP_DIR/maofan_screen.cfg.bak" /etc/config/maofan_screen
+	fi
+
+	if [ -f "$MANIFEST_FILE" ] && [ -s "$TMP_DIR/screen_manifest.raw" ]; then
+		: > "$TMP_DIR/screen_manifest.files"
+		while IFS= read -r fpath; do
+			[ -n "$fpath" ] || continue
+			if [ -f "$fpath" ] || [ -L "$fpath" ]; then
+				printf '%s\n' "$fpath" >> "$TMP_DIR/screen_manifest.files"
+			fi
+		done < "$TMP_DIR/screen_manifest.raw"
+		cat "$MANIFEST_FILE" "$TMP_DIR/screen_manifest.files" | sort -u > "$TMP_DIR/manifest.merged"
+		mv -f "$TMP_DIR/manifest.merged" "$MANIFEST_FILE"
+	fi
+	return 0
+}
+
+install_screen_pkg() {
+	if [ "$PKG_MGR" = "opkg" ]; then
+		if [ -x /etc/init.d/maofan-screen ]; then
+			MAOFAN_SCREEN_RESTARTING=1 /etc/init.d/maofan-screen stop >/dev/null 2>&1 || true
+		fi
+		if opkg install "$TMP_DIR/$PKG_SCREEN" >> "$LOG_FILE" 2>&1; then
+			log_line "opkg secondary-screen component installed"
+			return 0
+		elif opkg install --nodeps "$TMP_DIR/$PKG_SCREEN" >> "$LOG_FILE" 2>&1; then
+			log_line "opkg --nodeps secondary-screen component installed"
+			return 0
+		fi
+		log_line "opkg install of secondary screen restricted, switching to compatible unpack mode…"
+	fi
+	install_screen_unpack
+}
+
+# Download SHA256SUMS.txt and the ipk packages with per-file progress updates
 log_line "Downloading SHA256SUMS.txt…"
 download_asset "SHA256SUMS.txt" || fail "Failed to download SHA256SUMS.txt (${TAG_VER} release assets may still be building)"
 
+if [ "$SCREEN_ONLY" -eq 1 ]; then
+	detect_screen_support || fail "No compatible 172x320 secondary-screen hardware detected on this device"
+	write_state "running" 3 45 "Downloading Yunfan V7 secondary-screen component…" "$TARGET_VER"
+	log_line "Downloading ${PKG_SCREEN}…"
+	download_asset "$PKG_SCREEN" || fail "Failed to download ${PKG_SCREEN}, check your network connection"
+
+	write_state "running" 4 70 "Verifying secondary-screen component SHA-256…" "$TARGET_VER"
+	if command -v sha256sum >/dev/null 2>&1; then
+		sline="$(grep "  ${PKG_SCREEN}\$" "$TMP_DIR/SHA256SUMS.txt" | head -n 1 || true)"
+		[ -n "$sline" ] || fail "SHA256SUMS.txt is missing the checksum entry for ${PKG_SCREEN}"
+		printf '%s\n' "$sline" > "$TMP_DIR/verify_screen.sums"
+		(cd "$TMP_DIR" && sha256sum -c verify_screen.sums >> "$LOG_FILE" 2>&1) || fail "Secondary-screen component SHA-256 verification failed, installation aborted"
+		log_line "Secondary-screen component SHA-256 verified"
+	else
+		fail "sha256sum missing, cannot verify the secondary-screen component"
+	fi
+
+	write_state "running" 5 88 "Installing and starting the Yunfan V7 secondary screen…" "$TARGET_VER"
+	install_screen_pkg || fail "Secondary-screen component installation failed, check the log"
+	if command -v uci >/dev/null 2>&1; then
+		[ -f /etc/config/maofan_screen ] || printf "config main 'main'\n" > /etc/config/maofan_screen
+		uci -q set maofan_screen.main=main || true
+		uci -q set maofan_screen.main.enabled='1' || true
+		uci commit maofan_screen >/dev/null 2>&1 || true
+	fi
+	screen_started=0
+	if /etc/init.d/maofan-screen enable >> "$LOG_FILE" 2>&1 &&
+	   /etc/init.d/maofan-screen restart >> "$LOG_FILE" 2>&1; then
+		for attempt in 1 2 3 4; do
+			sleep 1
+			for proc in /proc/[0-9]*; do
+				if [ "$(readlink "$proc/exe" 2>/dev/null)" = /usr/libexec/maofan-screen ]; then
+					screen_started=1
+					break 2
+				fi
+			done
+		done
+	fi
+	if [ "$screen_started" != 1 ]; then
+		/etc/init.d/maofan-screen disable >> "$LOG_FILE" 2>&1 || true
+		/etc/init.d/maofan-screen stop >> "$LOG_FILE" 2>&1 || true
+		uci -q set maofan_screen.main.enabled=0 && uci commit maofan_screen || true
+		fail "Secondary screen installed but failed to start; attempted to restore the stock screen — check the log and re-open Settings"
+	fi
+	log_line "Yunfan V7 secondary-screen component installed and started!"
+	write_state "done" 5 100 "Yunfan V7 secondary screen installed and enabled" "$TARGET_VER"
+	exit 0
+fi
+
 write_state "running" 3 38 "Downloading core data package (1/4)…" "$TARGET_VER"
 log_line "Downloading ${PKG1}…"
-download_asset "$PKG1" || fail "Failed to download ${PKG1}; toggle CDN mirror or check network and retry"
+download_asset "$PKG1" || fail "Failed to download ${PKG1}; toggle the CDN mirror or check network and retry"
 
 write_state "running" 3 48 "Downloading dashboard package (2/4)…" "$TARGET_VER"
 log_line "Downloading ${PKG2}…"
@@ -303,6 +425,17 @@ if [ -n "$STUN_ARCH" ]; then
 	fi
 fi
 
+SCREEN_DOWNLOADED=0
+if detect_screen_support; then
+	write_state "running" 3 72 "检测到云帆 V7，正在下载副屏组件…" "$TARGET_VER"
+	log_line "检测到 172x320 副屏硬件，下载 ${PKG_SCREEN}…"
+	if download_asset "$PKG_SCREEN"; then
+		SCREEN_DOWNLOADED=1
+	else
+		log_line "提示：${PKG_SCREEN} 下载失败，跳过副屏更新"
+	fi
+fi
+
 # Step 4: Mandatory SHA-256 & archive integrity verification
 write_state "running" 4 76 "Verifying SHA-256 checksums…" "$TARGET_VER"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -322,6 +455,14 @@ if command -v sha256sum >/dev/null 2>&1; then
 			STUN_DOWNLOADED=0
 		fi
 	fi
+	if [ "$SCREEN_DOWNLOADED" -eq 1 ]; then
+		scline="$(grep "  ${PKG_SCREEN}\$" "$TMP_DIR/SHA256SUMS.txt" | head -n 1 || true)"
+		if [ -n "$scline" ]; then
+			printf '%s\n' "$scline" >> "$TMP_DIR/verify.sums"
+		else
+			SCREEN_DOWNLOADED=0
+		fi
+	fi
 	[ "$matched_pkgs" -eq 3 ] || fail "Incomplete SHA-256 checksum list"
 	(cd "$TMP_DIR" && sha256sum -c verify.sums >> "$LOG_FILE" 2>&1) || fail "SHA-256 verification failed; refusing to overwrite system files"
 	log_line "SHA-256 verification passed"
@@ -329,6 +470,10 @@ else
 	for f in "$PKG1" "$PKG2" "$PKG3"; do
 		tar -tzf "$TMP_DIR/$f" 2>/dev/null | grep -q 'data.tar.gz' || fail "Archive check failed for ${f}"
 	done
+	if [ "$SCREEN_DOWNLOADED" -eq 1 ]; then
+		log_line "sha256sum unavailable; skipped secondary-screen update"
+		SCREEN_DOWNLOADED=0
+	fi
 	log_line "sha256sum unavailable; tar archive check passed"
 fi
 
@@ -396,6 +541,15 @@ if [ "$STUN_DOWNLOADED" -eq 1 ]; then
 	fi
 fi
 
+# Install or upgrade maofan-screen companion on supported GL-VB7200BE hardware
+if [ "$SCREEN_DOWNLOADED" -eq 1 ]; then
+	if install_screen_pkg; then
+		log_line "已安装/更新云帆 V7 副屏组件"
+	else
+		log_line "提示：副屏组件更新失败（不影响主题升级）"
+	fi
+fi
+
 # Clear LuCI caches and refresh static asset bust timestamp
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache /tmp/maofan-nat.json
 [ -f /usr/lib/opkg/status ] && touch /usr/lib/opkg/status 2>/dev/null || true
@@ -409,6 +563,13 @@ write_state "done" 5 100 "Upgraded to ${TAG_VER}; refreshing page shortly…" "$
 	trap '' HUP
 	sleep 2
 	[ -x /etc/init.d/maofan-collector ] && /etc/init.d/maofan-collector restart >/dev/null 2>&1 || true
+	if [ -x /etc/init.d/maofan-screen ]; then
+		sc_en="$(uci -q get maofan_screen.main.enabled 2>/dev/null || echo 1)"
+		if [ "$sc_en" != "0" ]; then
+			/etc/init.d/maofan-screen enable >/dev/null 2>&1 || true
+			/etc/init.d/maofan-screen restart >/dev/null 2>&1 || true
+		fi
+	fi
 	[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload >/dev/null 2>&1 || true
 ) </dev/null >/dev/null 2>&1 &
 

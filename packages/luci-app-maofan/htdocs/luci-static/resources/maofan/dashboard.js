@@ -3,7 +3,7 @@
 'require maofan.core as core';
 'require maofan.overlays as overlays';
 
-var VERSION = '1.3.2';
+var VERSION = '1.3.5';
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var DEFAULT_VISIBLE_DEVICES = 6;
 
@@ -937,6 +937,7 @@ function mount(root, api) {
 		window.removeEventListener('maofan-open-settings', onOpenSettingsEvent);
 		if (settingsModal)
 			settingsModal.close();
+		document.documentElement.classList.remove('mf-modal-open');
 		if (updateModal)
 			updateModal.close();
 		if (connModal && connModal.destroy)
@@ -1060,7 +1061,7 @@ function mount(root, api) {
 		mirrorCheck.checked = true;
 		var mirrorRow = add(el('label', 'mf-set-check-row mf-upg-mirror'), [
 			mirrorCheck,
-			el('span', '', 'Use official CDN mirror (mao.fan; falls back to direct GitHub)')
+			el('span', '', 'Use download mirror (ghproxy; falls back to direct GitHub)')
 		]);
 
 		var upgStageEl = el('span', 'mf-upg-stage', '');
@@ -1231,6 +1232,8 @@ function mount(root, api) {
 			openState = false;
 			stopPolling();
 			backdrop.classList.remove('is-open');
+			if (!document.querySelector('.mf-overlay-backdrop.is-open'))
+				document.documentElement.classList.remove('mf-modal-open');
 			setTimeout(function() {
 				if (!openState)
 					backdrop.style.display = 'none';
@@ -1302,6 +1305,7 @@ function mount(root, api) {
 				backdrop.style.display = 'flex';
 				requestAnimationFrame(function() {
 					backdrop.classList.add('is-open');
+					document.documentElement.classList.add('mf-modal-open');
 				});
 				if (canOnline) {
 					api.upgradeStatus().then(function(st) {
@@ -1395,6 +1399,170 @@ function mount(root, api) {
 			updCheck,
 			el('span', '', 'Silent update notifications (checks every 24h)')
 		]);
+
+		/* Optional GL-VB7200BE 1.47" Screen controls (only visible when V7 172x320 hardware is detected) */
+		var hasScreenFeature = false;
+		var scInstalling = false;
+		var scPollTimer = null;
+		var scEnableCheck = document.createElement('input');
+		scEnableCheck.type = 'checkbox';
+		scEnableCheck.className = 'mf-set-checkbox';
+		var scStatusBadge = el('span', 'mf-set-screen-badge', 'Running');
+		var scEnableLabel = add(el('label', 'mf-set-check-row mf-set-screen-toggle'), [
+			scEnableCheck,
+			el('span', 'mf-set-label', 'Enable MaoFan secondary-screen takeover')
+		]);
+		var scHead = add(el('div', 'mf-set-screen-head'), [scEnableLabel, scStatusBadge]);
+
+		var scPageSelect = el('select', 'mf-set-input mf-set-screen-select');
+		[
+			['0', 'Live traffic'],
+			['1', 'Network status'],
+			['2', 'Hardware status'],
+			['3', 'Yunfan V7 clock']
+		].forEach(function(opt) {
+			var o = document.createElement('option');
+			o.value = opt[0];
+			o.textContent = opt[1];
+			scPageSelect.appendChild(o);
+		});
+
+		var scBrightSelect = el('select', 'mf-set-input mf-set-screen-select');
+		[
+			['120', 'High (100%)'],
+			['72', 'Medium (60%)'],
+			['30', 'Low (25%)']
+		].forEach(function(opt) {
+			var o = document.createElement('option');
+			o.value = opt[0];
+			o.textContent = opt[1];
+			scBrightSelect.appendChild(o);
+		});
+
+		var scSleepSelect = el('select', 'mf-set-input mf-set-screen-select');
+		[
+			['0', 'Always on'],
+			['60', '1 minute'],
+			['300', '5 minutes'],
+			['600', '10 minutes'],
+			['1800', '30 minutes']
+		].forEach(function(opt) {
+			var o = document.createElement('option');
+			o.value = opt[0];
+			o.textContent = opt[1];
+			scSleepSelect.appendChild(o);
+		});
+
+		function makeMiniField(title, ctrl) {
+			var d = el('div', 'mf-set-screen-item');
+			d.appendChild(el('span', 'mf-set-screen-lbl', title));
+			d.appendChild(ctrl);
+			return d;
+		}
+
+		var scGrid = add(el('div', 'mf-set-screen-grid'), [
+			makeMiniField('Default page', scPageSelect),
+			makeMiniField('Screen brightness', scBrightSelect),
+			makeMiniField('Auto screen-off', scSleepSelect)
+		]);
+		var scQrCheck = document.createElement('input');
+		scQrCheck.type = 'checkbox';
+		scQrCheck.className = 'mf-set-checkbox';
+		var scQrLabel = add(el('label', 'mf-set-check-row'), [
+			scQrCheck,
+			el('span', '', 'Allow the secondary-screen clock page to show the main Wi-Fi join QR code')
+		]);
+		var scHint = el('p', 'mf-set-hint', 'Turning off takeover restores the stock screen automatically; tap anywhere on the screen to wake it after it sleeps.');
+
+		/* One-click V7 screen companion installer shown when hardware is detected but maofan-screen is not yet installed */
+		var scInstallTitle = el('span', 'mf-set-label', 'Yunfan V7 1.47-inch secondary screen detected');
+		var scInstallBadge = el('span', 'mf-set-screen-badge is-off', 'Not installed');
+		var scInstallHead = add(el('div', 'mf-set-screen-head'), [scInstallTitle, scInstallBadge]);
+		var scInstallHint = el('p', 'mf-set-hint', 'Native zero-dependency C rendering engine (~155 KB, <500 KB RAM); once installed it takes over the secondary screen automatically and can switch back to the stock screen anytime.');
+		var scInstallBtn = el('button', 'mf-set-screen-install-btn', 'Install and enable secondary screen');
+		scInstallBtn.type = 'button';
+		var scInstallRow = add(el('div', 'mf-set-screen-install-row'), [scInstallBtn]);
+		var scInstallWrap = add(el('div', 'mf-set-screen-box'), [scInstallHead, scInstallHint, scInstallRow]);
+		scInstallWrap.style.display = 'none';
+
+		var scBox = add(el('div', 'mf-set-screen-box'), [scHead, scGrid, scQrLabel, scHint]);
+		scBox.style.display = 'none';
+
+		function stopScreenInstallPoll() {
+			if (scPollTimer) {
+				clearTimeout(scPollTimer);
+				scPollTimer = null;
+			}
+		}
+
+		async function pollScreenInstall() {
+			if (!scInstalling || !api.upgradeStatus)
+				return;
+			try {
+				var st = await api.upgradeStatus();
+				if (!scInstalling)
+					return;
+				if (st && st.state === 'running') {
+					setText(scInstallBtn, st.message ? ('Installing: ' + st.message) : 'Installing secondary-screen component…');
+					scPollTimer = setTimeout(pollScreenInstall, 800);
+				} else if (st && st.state === 'done') {
+					scInstalling = false;
+					scInstallBtn.disabled = false;
+					setText(scInstallBtn, 'Install and enable secondary screen');
+					setMsg('Yunfan V7 secondary-screen component installed and started!', false);
+					try {
+						var snap = await api.snapshot(false);
+						if (snap && snap.settings) {
+							if (latest) latest.settings = snap.settings;
+							populateForm(snap.settings);
+						}
+					} catch (e) {}
+					schedule(300);
+				} else if (st && st.state === 'error') {
+					scInstalling = false;
+					scInstallBtn.disabled = false;
+					setText(scInstallBtn, 'Retry screen install');
+					setMsg('Screen install failed: ' + (st.message || 'check your network connection'), true);
+				} else {
+					scPollTimer = setTimeout(pollScreenInstall, 800);
+				}
+			} catch (e) {
+				if (scInstalling)
+					scPollTimer = setTimeout(pollScreenInstall, 1200);
+			}
+		}
+
+		scInstallBtn.onclick = async function() {
+			if (scInstalling || !api.upgradeStart || !api.upgradeStatus)
+				return;
+			scInstalling = true;
+			scInstallBtn.disabled = true;
+			setText(scInstallBtn, 'Downloading secondary-screen component…');
+			setMsg('', false);
+			try {
+				var res = await api.upgradeStart({ use_mirror: true, target: VERSION, screen_only: true });
+				if (!res || res.ok === false)
+					throw Error((res && res.error) || 'Could not start the screen install');
+				stopScreenInstallPoll();
+				scPollTimer = setTimeout(pollScreenInstall, 700);
+			} catch (e) {
+				scInstalling = false;
+				scInstallBtn.disabled = false;
+				setText(scInstallBtn, 'Retry screen install');
+				setMsg('Screen install failed: ' + (e.message || e), true);
+			}
+		};
+
+		function syncScreenControlsState() {
+			var on = !!scEnableCheck.checked;
+			scPageSelect.disabled = !on;
+			scBrightSelect.disabled = !on;
+			scSleepSelect.disabled = !on;
+			scQrCheck.disabled = !on;
+			scGrid.classList.toggle('is-disabled', !on);
+			scQrLabel.classList.toggle('is-disabled', !on);
+		}
+		scEnableCheck.onchange = syncScreenControlsState;
 
 		var exportBtn = el('button', 'mf-set-link-btn', 'Download backup');
 		exportBtn.type = 'button';
@@ -1564,6 +1732,8 @@ function mount(root, api) {
 			makeField('Temperature Layout', [tempSelect]),
 			makeField('Custom Brand Title', [brandInput]),
 			makeField('Login Wallpaper Mode', [wpSelect]),
+			scInstallWrap,
+			scBox,
 			updLabel,
 			backupRow,
 			msgEl
@@ -1626,7 +1796,7 @@ function mount(root, api) {
 			setText(checkUpdBtn, 'Checking…');
 			setMsg('', false);
 			try {
-				var updUrl = (latest && latest.update && latest.update.url) || 'https://mao.fan/openwrt/theme/latest.json';
+				var updUrl = (latest && latest.update && latest.update.url) || 'https://api.github.com/repos/daraasif/luci-theme-maofan-en/releases/latest';
 				var info = await fetchUpdateInfo(updUrl);
 				if (!info)
 					throw Error('Could not parse version info');
@@ -1653,10 +1823,14 @@ function mount(root, api) {
 
 		function close() {
 			setBackupPop(false);
+			stopScreenInstallPoll();
+			scInstalling = false;
 			if (!openState)
 				return;
 			openState = false;
 			backdrop.classList.remove('is-open');
+			if (!document.querySelector('.mf-overlay-backdrop.is-open'))
+				document.documentElement.classList.remove('mf-modal-open');
 			setTimeout(function() {
 				if (!openState)
 					backdrop.style.display = 'none';
@@ -1718,6 +1892,33 @@ function mount(root, api) {
 			var wm = st.wallpaper_mode || 'bing';
 			wpSelect.value = (wm === 'local' || wm === 'gradient') ? wm : 'bing';
 			updCheck.checked = st.update_check !== false;
+
+			var sc = st.screen;
+			hasScreenFeature = !!(sc && sc.installed);
+			if (sc && sc.supported && sc.installed) {
+				scInstallWrap.style.display = 'none';
+				scBox.style.display = '';
+				scEnableCheck.checked = sc.enabled !== false;
+				scStatusBadge.className = 'mf-set-screen-badge ' + (sc.running ? 'is-on' : 'is-off');
+				setText(scStatusBadge, sc.running ? '副屏运行中' : '原厂屏幕');
+				var pg = String(sc.default_page != null ? sc.default_page : 0);
+				scPageSelect.value = (pg === '1' || pg === '2' || pg === '3') ? pg : '0';
+				var br = Number(sc.brightness != null ? sc.brightness : 120);
+				scBrightSelect.value = br <= 45 ? '30' : (br <= 90 ? '72' : '120');
+				var sl = String(sc.sleep_sec != null ? sc.sleep_sec : 0);
+				scSleepSelect.value = (['0', '60', '300', '600', '1800'].indexOf(sl) >= 0) ? sl : '0';
+				scQrCheck.checked = sc.wifi_qr !== false;
+				syncScreenControlsState();
+			} else if (sc && sc.supported && !sc.installed) {
+				scBox.style.display = 'none';
+				scInstallWrap.style.display = '';
+				scInstallBtn.disabled = scInstalling;
+				if (!scInstalling)
+					setText(scInstallBtn, '一键安装并开启副屏');
+			} else {
+				scBox.style.display = 'none';
+				scInstallWrap.style.display = 'none';
+			}
 		}
 
 		function applySettings(st) {
@@ -1761,14 +1962,22 @@ function mount(root, api) {
 			setText(saveBtn, 'Saving…');
 			setMsg('', false);
 			try {
-				var res = await api.settingsSave({
+				var payload = {
 					wan: wanVal,
 					nav_layout: navSelect.value === 'top' ? 'top' : 'side',
 					temp_layout: tempSelect.value === 'stack' ? 'stack' : 'grid',
 					brand_title: String(brandInput.value || '').trim(),
 					wallpaper_mode: wpSelect.value || 'bing',
 					update_check: !!updCheck.checked
-				});
+				};
+				if (hasScreenFeature) {
+					payload.screen_enabled = !!scEnableCheck.checked;
+					payload.screen_brightness = Number(scBrightSelect.value || 120);
+					payload.screen_sleep_sec = Number(scSleepSelect.value || 0);
+					payload.screen_default_page = Number(scPageSelect.value || 0);
+					payload.screen_wifi_qr = !!scQrCheck.checked;
+				}
+				var res = await api.settingsSave(payload);
 				if (!res || res.ok === false)
 					throw Error((res && res.error) || 'Save failed');
 				settingsEpoch++;
@@ -1799,6 +2008,7 @@ function mount(root, api) {
 				backdrop.style.display = 'flex';
 				requestAnimationFrame(function() {
 					backdrop.classList.add('is-open');
+					document.documentElement.classList.add('mf-modal-open');
 				});
 			},
 			close: close,
@@ -2819,11 +3029,17 @@ function mount(root, api) {
 		var tx = core.delta(s.counters && s.counters.tx, prev && prev.counters && prev.counters.tx, dt);
 
 		var pointTime = s.time;
-		if (rx == null && s.latest_rate && s.latest_rate.rx != null) {
-			rx = s.latest_rate.rx;
-			tx = s.latest_rate.tx;
-			if (s.latest_rate.time)
-				pointTime = s.latest_rate.time;
+		// Prefer the collector's reconciled deltas while its current sample is fresh.
+		// Raw counters can refer to different underlying devices across snapshots.
+		var point = s.latest_rate;
+		var collector = s.collector;
+		if (collector && collector.running && point &&
+		    Number.isFinite(point.rx) && Number.isFinite(point.tx) &&
+		    Number.isFinite(point.time) && point.time === collector.updated &&
+		    point.time <= s.time && s.time - point.time <= 2 * (collector.interval || 3)) {
+			rx = point.rx;
+			tx = point.tx;
+			pointTime = point.time;
 		}
 
 		if (rx != null || !samples.length)

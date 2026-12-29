@@ -128,7 +128,7 @@ python3 tests/check_packages.py
   - **Automatic Bypass Router Support**: When no WAN link is up (single-arm / bypass router), automatically falls back to the `lan` uplink for live speeds, connections, internet info, gateway latency, and NAT checks instead of falsely reporting "WAN Disconnected".
   - **Clients & Client Detail Drawer**: Clearly separates **Online / Offline** clients (3-second per-device live speeds, debounced sorting, and Wi-Fi band filtering; uses `nlbwmon` when available, otherwise falls back to kernel `conntrack`). Click any device to inspect live speed and 7-day bar charts, Wi-Fi 4/5/6/7 link rate and signal rating, edit name/icon/access type, and **assign/remove static IPs inline** (automatically integrates with [luci-app-device-gateway](https://github.com/huladabang/luci-app-device-gateway) when installed, or native `dhcp` otherwise).
   - **Hardware & Physical Ports**: CPU / Memory / Storage / dual CPU+Wi-Fi temperature gauges (supports ARM / Intel / AMD `k10temp`), offload (SW/HW flow offloading, MediaTek HNAT, SFE, TurboACC) / congestion control / Full Cone status tiles, Wi-Fi overview, and a full-width bottom RJ45 / SFP+ / USB port panel (supports DSA, swconfig, custom `br-lan` remapping, and multi-port soft routers).
-  - **Backup/Restore & Online Upgrade**: Settings modal supports **one-click JSON export/restore** (theme settings + custom device records). Checks silently every 24 hours (`https://mao.fan/openwrt/theme/latest.json` by default, also compatible with GitHub Releases API) and supports **one-click online upgrades** with mandatory `SHA256SUMS.txt` verification, live progress log, and `opkg`/`apk` support, plus SSH command fallback.
+  - **Backup/Restore & Online Upgrade**: Settings modal supports **one-click JSON export/restore** (theme settings + custom device records). Checks silently every 24 hours (`https://api.github.com/repos/daraasif/luci-theme-maofan-en/releases/latest` by default, also compatible with GitHub Releases API) and supports **one-click online upgrades** with mandatory `SHA256SUMS.txt` verification, live progress log, and `opkg`/`apk` support, plus SSH command fallback.
 
 - **Low-Overhead Collector (`maofan-data`)**
   - Pure `ucode` `procd` daemon (`maofan-collector`). Live curves and wallpaper caches live in `/tmp` RAM disk; daily totals flush atomically at low frequency (every 6 hours / day rollover / exit) to protect router flash.
@@ -153,7 +153,7 @@ config main 'main'
 	option wallpaper_mode 'bing'                                # Login wallpaper: bing / local / gradient / custom
 	option wallpaper_url ''                                     # Image API URL when wallpaper_mode='custom'
 	option update_check '1'                                     # Silent 24h update check in browser (0 to disable)
-	option update_url 'https://mao.fan/openwrt/theme/latest.json'
+	option update_url 'https://api.github.com/repos/daraasif/luci-theme-maofan-en/releases/latest'
 ```
 
 - **Local custom login wallpapers**: Drop `.jpg` / `.jpeg` / `.png` / `.webp` files into `/www/luci-static/maofan/background/` on your router and the login page will automatically cycle through them first.
